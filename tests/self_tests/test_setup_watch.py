@@ -30,7 +30,7 @@ class SetupWatchTests(unittest.IsolatedAsyncioTestCase):
 
             if initial_value is not None:
                 create(initial_value)
-            manager = ConfigManager(root)
+            manager = ConfigManager(root, asyncio.get_running_loop())
             updates = await manager.subscribe_updates()
             ready = asyncio.Event()
 
