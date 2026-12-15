@@ -47,6 +47,9 @@ class SetupWatchTests(unittest.IsolatedAsyncioTestCase):
             with patch("service.conf.manager.awatch", observed_watch), patch(
                 "service.conf.manager.read_setup_toml", partial(read_setup_toml, setup),
             ):
+                if initial_value is not None:
+                    snapshot = await manager.get_snapshot("setup_toml", None)
+                    self.assertEqual(snapshot.data["channel"], initial_value)
                 task = asyncio.create_task(manager.watch_filesystem())
                 try:
                     await asyncio.wait_for(ready.wait(), timeout=5)
@@ -55,8 +58,18 @@ class SetupWatchTests(unittest.IsolatedAsyncioTestCase):
                             TOML_Config(setup).set_and_save("General.channel", value)
                         else:
                             create(value)
-                        message = await asyncio.wait_for(updates.get(), timeout=5)
-                        self.assertEqual(message["resource"], "setup_toml")
+                        async def wait_for_written_channel():
+                            while True:
+                                msg = await updates.get()
+                                if msg["resource"] != "setup_toml":
+                                    continue
+                                for op in msg["ops"]:
+                                    if op["path"] == "/channel" and op["value"] == value:
+                                        return msg
+                                    if op["path"] == "" and op["value"].get("channel") == value:
+                                        return msg
+
+                        message = await asyncio.wait_for(wait_for_written_channel(), timeout=5)
                         self.assertEqual(message["origin"], "filesystem")
                         snapshot = await manager.get_snapshot("setup_toml", None)
                         self.assertEqual(snapshot.data["channel"], value)
